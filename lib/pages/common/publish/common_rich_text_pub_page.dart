@@ -201,17 +201,19 @@ abstract class CommonRichTextPubPageState<T extends CommonRichTextPubPage>
     }
     if (!mounted || path.isEmpty) return;
     late final colorScheme = ColorScheme.of(context);
-    final croppedFile = await ImageCropper.platform.cropImage(
-      sourcePath: path,
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: '裁剪',
-          toolbarColor: colorScheme.secondaryContainer,
-          toolbarWidgetColor: colorScheme.onSecondaryContainer,
-          statusBarLight: colorScheme.isLight,
-        ),
-        IOSUiSettings(title: '裁剪'),
-      ],
+    final croppedFile = await runWithSystemModal(
+      () => ImageCropper.platform.cropImage(
+        sourcePath: path!,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: '裁剪',
+            toolbarColor: colorScheme.secondaryContainer,
+            toolbarWidgetColor: colorScheme.onSecondaryContainer,
+            statusBarLight: colorScheme.isLight,
+          ),
+          IOSUiSettings(title: '裁剪'),
+        ],
+      ),
     );
     if (croppedFile != null) {
       if (image is FilePicModel) {
@@ -231,10 +233,12 @@ abstract class CommonRichTextPubPageState<T extends CommonRichTextPubPage>
 
   Future<void> _onPickImage([VoidCallback? callback]) async {
     try {
-      final pickedFiles = await imagePicker.pickMultiImage(
-        limit: limit,
-        imageQuality: 100,
-        requestFullMetadata: false,
+      final pickedFiles = await runWithSystemModal(
+        () => imagePicker.pickMultiImage(
+          limit: limit,
+          imageQuality: 100,
+          requestFullMetadata: false,
+        ),
       );
       if (pickedFiles.isNotEmpty) {
         for (int i = 0; i < pickedFiles.length; i++) {

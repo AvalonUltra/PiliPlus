@@ -102,6 +102,25 @@ abstract class CommonPublishPageState<T extends CommonPublishPage>
     Timer(duration, _safeRequestFocus);
   }
 
+  /// 弹出系统界面(相册、裁剪)期间由应用主动收起键盘,界面关闭后再恢复。
+  ///
+  /// 否则 iOS 会自行收走输入焦点,并在界面关闭后自行弹回键盘:此时 [focusNode]
+  /// 已失焦,面板不会为键盘让位,评论框被键盘盖住,键盘也收不起来。
+  Future<R> runWithSystemModal<R>(Future<R> Function() action) async {
+    if (!Platform.isIOS || !focusNode.hasFocus) {
+      return action();
+    }
+    focusNode.unfocus();
+    // 失焦在微任务中生效,确保收起键盘先于弹出系统界面
+    await Future<void>.delayed(Duration.zero);
+    try {
+      return await action();
+    } finally {
+      // 等系统界面的关闭动画结束
+      _requestFocus(duration: const Duration(milliseconds: 500));
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == .resumed) {
