@@ -29,7 +29,7 @@ PODS:
     - Flutter
   - image_cropper (0.0.5):
     - Flutter
-    - TOCropViewController (~> 3.1.2)
+    - TOCropViewController (~> 3.3.0)
   - image_picker_ios (0.0.1):
     - Flutter
   - live_photo_maker (0.0.3):
@@ -56,7 +56,7 @@ PODS:
   - shared_preferences_foundation (0.0.1):
     - Flutter
     - FlutterMacOS
-  - TOCropViewController (3.1.2)
+  - TOCropViewController (3.3.0)
   - url_launcher_ios (0.0.1):
     - Flutter
   - wakelock_plus (0.0.1):
@@ -157,12 +157,12 @@ SPEC CHECKSUMS:
   chat_bottom_container: 30109d16bbfde931b1ff4e3dc4d35a6612827bb8
   connectivity_plus: cb623214f4e1f6ef8fe7403d580fdad517d2f7dd
   device_info_plus: 21fcca2080fbcd348be798aa36c3e5ed849eefbe
-  file_picker_darwin: 65c8ed1d70cc2ea0b81ae1840db93f8d9c051d19
+  file_picker_darwin: 4c2b9a50ea44cb3b071381ea0cf48591bdd80251
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   flutter_inappwebview_ios: b89ba3482b96fb25e00c967aae065701b66e9b99
   flutter_volume_controller: d9e7a54cb39415100a7cd558240faa1b8e8da6d4
-  image_cropper: fca51f94982730acae168c4b5d691e0f11aeb259
-  image_picker_ios: e0ece4aa2a75771a7de3fa735d26d90817041326
+  image_cropper: 521772cc50f441f066770e45b966f171f08072d9
+  image_picker_ios: 872ad7b7cb44bf470e7324191b51ee0e26f45cb9
   live_photo_maker: 29280ca88323bd5a33aafd00d98624d5cf522176
   media_kit_libs_ios_video: 5a18affdb97d1f5d466dc79988b13eff6c5e2854
   media_kit_native_event_loop: 5fba1a849a6c87a34985f1e178a0de5bd444a0cf
@@ -173,11 +173,11 @@ SPEC CHECKSUMS:
   permission_handler_apple: 92d754bbaa7361d436db2d6c3c1c2a0fdcec462e
   saver_gallery: 44507a28b0ace1a0446473fb8cbd36179402f5af
   screen_brightness_ios: 212d950bb99c915eee971c884f4a6c87c92cd13d
-  share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
-  shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
-  TOCropViewController: a916930c465b5d9445a74d95e0c0da931771b4df
+  share_plus: eccd7beb7cea61271aeed1800e8ccb2b952c0c7f
+  shared_preferences_foundation: a7c3904f2dedb3701dd1903cb152ef5e7df92422
+  TOCropViewController: 9b3e1aa7f9e35860b10b8def5857e306c6fc5651
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
-  wakelock_plus: e29112ab3ef0b318e58cfa5c32326458be66b556
+  wakelock_plus: d4ca1e4e4bc9de42cb55d57b5bdc158af318e3c6
 
 PODFILE CHECKSUM: b80685097540a4ec1cf49a78aac1b9c643e5a81d
 
