@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
@@ -10,6 +11,11 @@ import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
+
+(String userAgent, String? referer) playerHeaders(bool grpc) {
+  if (grpc) return const (Constants.userAgentApp, null);
+  return const (BrowserUa.pc, HttpString.baseUrl);
+}
 
 abstract final class VideoUtils {
   static CDNService cdnService = Pref.defaultCDNService;
@@ -64,7 +70,9 @@ abstract final class VideoUtils {
               (isAudio && disableAudioCDN)) {
             return url;
           }
-          return uri.replace(host: defaultCDNService.host).toString();
+          return uri
+              .replace(host: defaultCDNService.host, port: 443)
+              .toString();
         }
       }
 
@@ -103,7 +111,10 @@ abstract final class VideoUtils {
                   queryParameters: {'url': mcdnTf},
                 ).toString()
         : Uri.parse(mcdnUpgcxcode)
-              .replace(host: defaultCDNService.host ?? CDNService.ali.host)
+              .replace(
+                host: defaultCDNService.host ?? CDNService.ali.host,
+                port: 443,
+              )
               .toString();
   }
 

@@ -2,28 +2,55 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:canvas_danmaku/models/danmaku_content_item.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart'
+    show
+        Paint,
+        PaintingStyle,
+        LinearGradient,
+        TextAlign,
+        FontWeight,
+        TextDirection,
+        Offset,
+        Color,
+        Rect,
+        Shadow,
+        Matrix4;
+
+const _green = Color(0xFF4CAF50);
+const _black = Color(0xFF000000);
+const _pink = Color(0xFFF2509E);
+const _blue = Color(0xFF308BCD);
 
 abstract final class DmUtils {
   static const maxRasterizeSize = 8192.0;
 
-  /// 弹幕主字体。弹幕经 dart:ui 的 ParagraphBuilder 直接绘制,不走 Flutter
-  /// 主题,故需宿主 App 显式指定。
+  static double devicePixelRatio = 1;
+  static final Paint _selfSendPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..color = _green;
+
+  static void updateSelfSendPaint(double strokeWidth) {
+    _selfSendPaint.strokeWidth = strokeWidth;
+  }
+
+  /// 弹幕主字体。[DanmakuScreen] 创建时取自 [DefaultTextStyle](跟随用户在
+  /// 设置里选的字体);宿主 App 可先行指定一个默认值兜底。
   ///
-  /// 必须与 [fontFamilyFallback] 配套设置:ParagraphBuilder.pushStyle 会把
+  /// 必须与 [fontFamilyFallback] 配套:ParagraphBuilder.pushStyle 会把
   /// `fontFamily ?? ''` 无条件放在字体链首位,而引擎会跳过空串,导致回退链
   /// 的第一项被当成主字体使用(整体字形被回退字体接管)。
   static String? fontFamily;
 
   /// 弹幕字体回退链:系统字体缺字时补齐生僻字(如打包的 BabelStone Han)。
-  /// 描边与内容必须使用同一字体,否则两层会因宽度不一致而错位。
+  /// 弹幕经 dart:ui 的 ParagraphBuilder 直接绘制,不走 Flutter 主题,故需宿主
+  /// App 显式指定。描边与内容必须使用同一字体,否则两层会因宽度不一致而错位。
   static List<String>? fontFamilyFallback;
 
   /// 回退字体(BabelStone Han 一类的全覆盖字体)体积巨大、字形数以万计,
   /// 挂给每一条弹幕会让字形图集持续膨胀 —— 直播间这种高频、长时间、字符
   /// 高度分散的场景下会一路涨到渲染失败,表现为弹幕滚一阵后不再滚动。
-  /// 因此只对确实含生僻字或组合附加符号的弹幕启用回退链,其余弹幕保持
-  /// 系统默认字体。
+  /// 因此只对确实含生僻字或组合附加符号的弹幕启用回退链,其余弹幕只用
+  /// 主字体。
   static bool _needsFallback(String text) {
     for (final rune in text.runes) {
       // CJK 扩展 A(BMP 内)与扩展 B 及以上(增补平面)——系统字体常缺这些
@@ -43,8 +70,8 @@ abstract final class DmUtils {
     return false;
   }
 
-  /// 返回该条弹幕应使用的 (主字体, 回退链);普通弹幕返回 (null, null),
-  /// 与未接入回退字体前的行为完全一致。
+  /// 返回该条弹幕文字应额外指定的 (主字体, 回退链);普通弹幕返回
+  /// (null, null),沿用 ParagraphStyle 里的 [fontFamily]。
   static (String?, List<String>?) _fontsFor(String text) {
     final fallback = fontFamilyFallback;
     if (fallback == null || fallback.isEmpty || !_needsFallback(text)) {
@@ -53,48 +80,46 @@ abstract final class DmUtils {
     return (fontFamily, fallback);
   }
 
-  static double devicePixelRatio = 1;
-  static final Paint _selfSendPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..color = Colors.green;
-
-  static void updateSelfSendPaint(double strokeWidth) {
-    _selfSendPaint.strokeWidth = strokeWidth;
-  }
-
   static ui.Paragraph generateParagraph({
     required DanmakuContentItem content,
     required double fontSize,
     required int fontWeight,
   }) {
-    final builder = ui.ParagraphBuilder(ui.ParagraphStyle(
-      textAlign: TextAlign.left,
-      fontWeight: FontWeight.values[fontWeight],
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    ));
+    final builder = ui.ParagraphBuilder(
+      ui.ParagraphStyle(
+        textAlign: TextAlign.left,
+        fontWeight: FontWeight.values[fontWeight],
+        textDirection: TextDirection.ltr,
+        fontFamily: fontFamily,
+        maxLines: 1,
+      ),
+    );
 
     final (family, fallback) = _fontsFor(content.text);
 
     if (content.count case final count?) {
       builder
-        ..pushStyle(ui.TextStyle(
-          color: content.color,
-          fontSize: fontSize * 0.6,
-          fontFamily: family,
-          fontFamilyFallback: fallback,
-        ))
+        ..pushStyle(
+          ui.TextStyle(
+            color: content.color,
+            fontSize: fontSize * 0.6,
+            fontFamily: family,
+            fontFamilyFallback: fallback,
+          ),
+        )
         ..addText('($count)')
         ..pop();
     }
 
     builder
-      ..pushStyle(ui.TextStyle(
-        color: content.color,
-        fontSize: fontSize,
-        fontFamily: family,
-        fontFamilyFallback: fallback,
-      ))
+      ..pushStyle(
+        ui.TextStyle(
+          color: content.color,
+          fontSize: fontSize,
+          fontFamily: family,
+          fontFamilyFallback: fallback,
+        ),
+      )
       ..addText(content.text);
 
     return builder.build()
@@ -123,23 +148,26 @@ abstract final class DmUtils {
     }
 
     if (strokeWidth != 0) {
-      final builder = ui.ParagraphBuilder(ui.ParagraphStyle(
-        textAlign: TextAlign.left,
-        fontWeight: FontWeight.values[fontWeight],
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      ));
+      final builder = ui.ParagraphBuilder(
+        ui.ParagraphStyle(
+          textAlign: TextAlign.left,
+          fontWeight: FontWeight.values[fontWeight],
+          textDirection: TextDirection.ltr,
+          fontFamily: fontFamily,
+          maxLines: 1,
+        ),
+      );
       final Paint strokePaint = Paint()
         ..shader = content.isColorful
             ? const LinearGradient(
-                    colors: [Color(0xFFF2509E), Color(0xFF308BCD)])
-                .createShader(Rect.fromLTWH(0, 0, w, h))
+                colors: [_pink, _blue],
+              ).createShader(Rect.fromLTWH(0, 0, w, h))
             : null
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth;
 
       if (!content.isColorful) {
-        strokePaint.color = Colors.black;
+        strokePaint.color = _black;
       }
 
       // 必须与内容层解析出同一套字体,否则描边与文字宽度不一致会错位
@@ -147,23 +175,27 @@ abstract final class DmUtils {
 
       if (content.count case final count?) {
         builder
-          ..pushStyle(ui.TextStyle(
-            fontSize: fontSize * 0.6,
-            foreground: strokePaint,
-            fontFamily: family,
-            fontFamilyFallback: fallback,
-          ))
+          ..pushStyle(
+            ui.TextStyle(
+              fontSize: fontSize * 0.6,
+              foreground: strokePaint,
+              fontFamily: family,
+              fontFamilyFallback: fallback,
+            ),
+          )
           ..addText('($count)')
           ..pop();
       }
 
       builder
-        ..pushStyle(ui.TextStyle(
-          fontSize: fontSize,
-          foreground: strokePaint,
-          fontFamily: family,
-          fontFamilyFallback: fallback,
-        ))
+        ..pushStyle(
+          ui.TextStyle(
+            fontSize: fontSize,
+            foreground: strokePaint,
+            fontFamily: family,
+            fontFamilyFallback: fallback,
+          ),
+        )
         ..addText(content.text);
 
       final strokeParagraph = builder.build()
@@ -194,22 +226,28 @@ abstract final class DmUtils {
     required int fontWeight,
     required double strokeWidth,
   }) {
-    final builder = ui.ParagraphBuilder(ui.ParagraphStyle(
-      textAlign: TextAlign.left,
-      fontWeight: FontWeight.values[fontWeight],
-      textDirection: TextDirection.ltr,
-      fontSize: content.fontSize,
-    ))
-      ..pushStyle(ui.TextStyle(
-        color: content.color,
-        fontSize: content.fontSize,
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        shadows: content.hasStroke
-            ? [Shadow(color: Colors.black, blurRadius: strokeWidth)]
-            : null,
-      ))
-      ..addText(content.text);
+    final builder =
+        ui.ParagraphBuilder(
+            ui.ParagraphStyle(
+              textAlign: TextAlign.left,
+              fontWeight: FontWeight.values[fontWeight],
+              textDirection: TextDirection.ltr,
+              fontSize: content.fontSize,
+              fontFamily: fontFamily,
+            ),
+          )
+          ..pushStyle(
+            ui.TextStyle(
+              color: content.color,
+              fontSize: content.fontSize,
+              fontFamily: fontFamily,
+              fontFamilyFallback: fontFamilyFallback,
+              shadows: content.hasStroke
+                  ? [Shadow(color: _black, blurRadius: strokeWidth)]
+                  : null,
+            ),
+          )
+          ..addText(content.text);
 
     final paragraph = builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));

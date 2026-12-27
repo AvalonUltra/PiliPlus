@@ -1,3 +1,4 @@
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:path/path.dart' as path;
 
@@ -58,22 +59,33 @@ class NetworkSource extends DataSource {
 class FileSource extends DataSource {
   final String dir;
   final bool isMp4;
-  final String typeTag;
 
-  FileSource({
+  static FileSource fromEntry(BiliDownloadEntryInfo entry) {
+    final dir = entry.entryDirPath;
+    final typeTag = entry.typeTag!;
+    final isMp4 = entry.mediaType == 1;
+    final videoSource = path.join(
+      dir,
+      typeTag,
+      isMp4 ? PathUtils.videoNameType1 : PathUtils.videoNameType2,
+    );
+    final audioSource = entry.audioOnly || isMp4 || !entry.hasDashAudio
+        ? null
+        : path.join(dir, typeTag, PathUtils.audioNameType2);
+    return ._(
+      dir: dir,
+      isMp4: isMp4,
+      videoSource: videoSource,
+      audioSource: audioSource,
+      qualityCode: entry.audioOnly ? null : int.tryParse(typeTag),
+    );
+  }
+
+  FileSource._({
     required this.dir,
     required this.isMp4,
-    required bool hasDashAudio,
-    required this.typeTag,
-  }) : super(
-         videoSource: path.join(
-           dir,
-           typeTag,
-           isMp4 ? PathUtils.videoNameType1 : PathUtils.videoNameType2,
-         ),
-         audioSource: isMp4 || !hasDashAudio
-             ? null
-             : path.join(dir, typeTag, PathUtils.audioNameType2),
-         qualityCode: int.tryParse(typeTag),
-       );
+    required super.videoSource,
+    required super.audioSource,
+    super.qualityCode,
+  });
 }
