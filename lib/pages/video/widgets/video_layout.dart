@@ -282,7 +282,7 @@ class _RenderVideoLayout extends RenderBox
           playerHeight = maxHeight;
           rightWidth = 0.0;
         } else {
-          playerHeight = maxHeight - padding.bottom;
+          playerHeight = maxHeight - appBarSize.height - padding.bottom;
           playerWidth =
               padding.left +
               (_layoutType == .SH

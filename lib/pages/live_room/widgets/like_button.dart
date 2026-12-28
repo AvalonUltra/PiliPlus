@@ -106,8 +106,10 @@ class LiveLikeButtonState extends State<LiveLikeButton>
 
   void _onClickLike() {
     if (!mounted) return;
+    // 先取出次数再清零，否则上报的点赞数永远是 0
+    final clickTime = _likeClickTime.value;
     _likeClickTime.value = 0;
-    _liveController.onLike(_likeClickTime.rawValue);
+    _liveController.onLike(clickTime);
   }
 
   @override
