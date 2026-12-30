@@ -407,8 +407,10 @@ class VideoDetailController extends GetxController
     if (isFileSource || _isRecovering) return;
     _isRecovering = true;
     try {
-      final pos = plPlayerController.videoPlayerController?.state.position;
-      if (pos != null && pos > Duration.zero) {
+      final pos = Duration(
+        milliseconds: plPlayerController.positionInMilliseconds,
+      );
+      if (pos > Duration.zero) {
         playedTime = pos;
         defaultST = pos;
       }
@@ -787,7 +789,14 @@ class VideoDetailController extends GetxController
     final currentVideoQa = this.currentVideoQa.value;
     if (currentVideoQa == null) return;
     _autoPlay.value = true;
-    playedTime = plPlayerController.videoPlayerController?.state.position;
+    // 原生后端没有 videoPlayerController,用它取进度会丢失位置、切换后从头播放。
+    // 刚换过画质、新播放器还没报进度时读到 0,此时沿用已记录的进度
+    if (!plPlayerController.hasPlayer) {
+      playedTime = null;
+    } else if (plPlayerController.positionInMilliseconds case final pos
+        when pos > 0) {
+      playedTime = Duration(milliseconds: pos);
+    }
     plPlayerController
       ..isBuffering.value = false
       ..buffered.value = 0;
@@ -808,6 +817,11 @@ class VideoDetailController extends GetxController
   }
 
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
+    // 播放器由所有视频页共用，本页已关闭或被其他视频页盖住时不再初始化，
+    // 返回本页时由 didPopNext 重新初始化
+    final owner = PlPlayerController.playOwner?.tag;
+    if (isClosed || (owner != null && owner != heroTag)) return null;
+
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
             (isFileSource

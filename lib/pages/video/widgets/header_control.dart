@@ -1508,7 +1508,6 @@ class HeaderControlState extends State<HeaderControl>
                           style: const TextStyle(
                             fontSize: 10.5,
                             letterSpacing: 0,
-                            // fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),

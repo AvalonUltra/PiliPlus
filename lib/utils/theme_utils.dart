@@ -7,6 +7,24 @@ import 'package:flutter/foundation.dart'
     show PlatformDispatcher, TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
+class ThemeExt extends ThemeExtension<ThemeExt> {
+  final FontWeight bold;
+
+  const ThemeExt({this.bold = .bold});
+
+  @override
+  ThemeExt copyWith({FontWeight? bold}) {
+    return ThemeExt(bold: bold ?? this.bold);
+  }
+
+  @override
+  ThemeExt lerp(ThemeExtension<ThemeExt>? other, double t) {
+    if (other is! ThemeExt) return this;
+
+    return ThemeExt(bold: bold);
+  }
+}
+
 abstract final class ThemeUtils {
   static late ThemeData lightTheme;
 
@@ -47,7 +65,17 @@ abstract final class ThemeUtils {
     bool isDark = false,
   }) {
     final fontWeight = Pref.appFontWeight;
-    final fontFamily = FontUtils.fontFamily;
+    // 用户在设置里选了字体则以其为主字体,否则钉住系统字体。
+    // 上游(#3886)在 iOS 上改用 PingFang SC 作主字体,以避开 CoreText 逐字回退;
+    // 这里的回退链已写明 PingFang SC,中文整段命中,同样不会逐字回退
+    // (macOS 上 20 个标题排版 0.50 ms,PingFang SC 作主字体 0.32 ms,无回退链 1.1 ms),
+    // 因此保留系统字体的字母和数字字形,并让所有文字样式共用同一条回退链。
+    final bool isApple =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+    final fontFamily =
+        FontUtils.fontFamily ?? (isApple ? appleSystemFont : null);
+    final fontFamilyFallback = isApple ? appleFontFallback : null;
 
     TextTheme? textTheme;
     if (fontWeight != .normal) {
@@ -71,16 +99,11 @@ abstract final class ThemeUtils {
       );
     }
 
-    // 用户在设置里选了字体则以其为主字体,否则钉住系统字体。
-    final bool isApple =
-        defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.macOS;
-
     final theme = ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      fontFamily: fontFamily ?? (isApple ? appleSystemFont : null),
-      fontFamilyFallback: isApple ? appleFontFallback : null,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         elevation: 0,
@@ -92,6 +115,7 @@ abstract final class ThemeUtils {
           fontSize: 16,
           fontWeight: fontWeight,
           fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
           color: colorScheme.onSurface,
         ),
       ),
@@ -105,6 +129,7 @@ abstract final class ThemeUtils {
         backgroundColor: colorScheme.secondaryContainer,
         contentTextStyle: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
           fontWeight: fontWeight,
           color: colorScheme.onSecondaryContainer,
         ),
@@ -131,6 +156,7 @@ abstract final class ThemeUtils {
           fontSize: 18,
           fontWeight: fontWeight,
           fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
           color: colorScheme.onSurface,
         ),
         backgroundColor: colorScheme.surface,
@@ -149,6 +175,7 @@ abstract final class ThemeUtils {
           fontSize: 14,
           color: Colors.white,
           fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
           fontWeight: fontWeight,
         ),
         decoration: const BoxDecoration(
@@ -184,6 +211,9 @@ abstract final class ThemeUtils {
           TargetPlatform.android: ZoomPageTransitionsBuilder(),
         },
       ),
+      extensions: [
+        fontWeight == .normal ? const ThemeExt() : ThemeExt(bold: fontWeight),
+      ],
     );
     if (isDark && Pref.isPureBlackTheme) {
       return darkenTheme(theme);

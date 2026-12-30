@@ -194,6 +194,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get hasVideoView =>
       _videoController != null || _androidHdrBackend != null;
 
+  /// 已有可用的播放器(mpv 或原生 AVPlayer 后端)。
+  /// 原生后端工作时 [videoPlayerController] 为空,不能用它判断。
+  bool get hasPlayer =>
+      _videoPlayerController != null || _androidHdrBackend != null;
+
   bool isMuted = false;
 
   /// 听视频
@@ -299,9 +304,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     isFullScreen.value = false;
     if (showWindowTitleBar) window.titleBarStyle = .normal;
     window
+      ..aspectRatio = 0
       ..minimumSize = DeviceUtils.desktopMinSize
-      ..bounds = _lastWindowBounds
-      ..aspectRatio = 0;
+      ..bounds = _lastWindowBounds;
     setAlwaysOnTop(false, window: window);
   }
 
@@ -1862,11 +1867,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-  bool get isCompleted =>
-      (_androidHdrBackend?.state.completed ??
-          videoPlayerController?.state.completed ??
-          false) ||
-      durationInMilliseconds - positionInMilliseconds <= 50;
+  bool get isCompleted {
+    // 原生(AVPlayer)后端没有 mpv 播放器,以它自己的状态为准。
+    final backend = _androidHdrBackend;
+    final player = _videoPlayerController;
+    // The overlay can rebuild before the native player exists or after disposal.
+    if (backend == null && (player == null || player.disposed)) return false;
+    return (backend?.state.completed ?? player!.state.completed) ||
+        (durationInMilliseconds > 0 &&
+            durationInMilliseconds - _currentPlaybackPosition.inMilliseconds <=
+                50);
+  }
 
   void toggleDanmaku() {
     final newVal = !enableShowDanmakuAdaptive.value;
@@ -1883,8 +1894,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
+    // 原生(AVPlayer)后端没有 mpv 播放器,两种后端都不可用时才忽略。
+    final backend = _androidHdrBackend;
+    final player = _videoPlayerController;
+    if (backend == null && (player == null || player.disposed)) return;
     if (!isLive && isCompleted) {
       await seekTo(Duration.zero);
+      if (_androidHdrBackend != backend ||
+          _videoPlayerController != player ||
+          (backend == null && player!.disposed)) {
+        return;
+      }
       await play();
     } else if (playerStatus.isPlaying) {
       await pause();
