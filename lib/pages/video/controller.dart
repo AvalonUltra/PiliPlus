@@ -393,23 +393,17 @@ class VideoDetailController extends GetxController
           ? 1
           : 0,
     );
-
-    // 断流恢复:开流持续失败时回源重拉新 playurl 续播
-    plPlayerController.onRefetchUrl = refetchAndResume;
-    // 自动画质:反复卡顿时降一档
-    plPlayerController.onAutoStepDown = autoQaStepDown;
   }
 
   /// 断流恢复:保存当前进度,回源重新拉取 playurl(重新选 CDN)后从原位续播。
   /// 非自动画质时锁定当前清晰度,避免回源后画质漂移。
   bool _isRecovering = false;
   Future<void> refetchAndResume() async {
-    if (isFileSource || _isRecovering) return;
+    // isQuerying:已经在取新地址了
+    if (isFileSource || _isRecovering || isQuerying) return;
     _isRecovering = true;
     try {
-      final pos = Duration(
-        milliseconds: plPlayerController.positionInMilliseconds,
-      );
+      final pos = plPlayerController.resumePosition;
       if (pos > Duration.zero) {
         playedTime = pos;
         defaultST = pos;
@@ -493,9 +487,19 @@ class VideoDetailController extends GetxController
       ..isAutoVideoQa = true
       ..autoQaCap = null;
     final target = await _resolveAutoQa(data.dash!.video!);
-    currentVideoQa.value = VideoQuality.fromCode(target);
-    plPlayerController.cacheVideoQa = target;
-    updatePlayer();
+    if (!isClosed) {
+      currentVideoQa.value = VideoQuality.fromCode(target);
+      plPlayerController.cacheVideoQa = target;
+      // 测速要几秒,这期间可能打开了别的视频。播放器由所有视频页共用,此时加载会
+      // 换掉正在播的视频(判断同 initPlayerIfNeeded),只记下结果,返回本页再加载
+      final owner = PlPlayerController.playOwner?.tag;
+      if (owner == null || owner == heroTag) {
+        updatePlayer();
+      } else {
+        firstVideo = findVideoByQa(target, setCodecs: true);
+        videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
+      }
+    }
     if (!plPlayerController.tempPlayerConf) {
       GStorage.setting.put(
         await ConnectivityUtils.isWiFi
@@ -789,14 +793,9 @@ class VideoDetailController extends GetxController
     final currentVideoQa = this.currentVideoQa.value;
     if (currentVideoQa == null) return;
     _autoPlay.value = true;
-    // 原生后端没有 videoPlayerController,用它取进度会丢失位置、切换后从头播放。
-    // 刚换过画质、新播放器还没报进度时读到 0,此时沿用已记录的进度
-    if (!plPlayerController.hasPlayer) {
-      playedTime = null;
-    } else if (plPlayerController.positionInMilliseconds case final pos
-        when pos > 0) {
-      playedTime = Duration(milliseconds: pos);
-    }
+    playedTime = plPlayerController.hasPlayer
+        ? plPlayerController.resumePosition
+        : null;
     plPlayerController
       ..isBuffering.value = false
       ..buffered.value = 0;
@@ -813,7 +812,7 @@ class VideoDetailController extends GetxController
       audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
     }
 
-    playerInit();
+    playerInit(autoplay: true);
   }
 
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
@@ -841,6 +840,15 @@ class VideoDetailController extends GetxController
     Duration? seek = defaultST ?? playedTime;
     if (seek == .zero) seek = null;
     seek ??= getFirstSegment();
+
+    // 播放器由所有视频页共用,谁加载视频就由谁负责恢复。每次加载都登记,
+    // 从别的视频页返回时才会换回本页(只在 onInit 登记的话,返回后就没有了)
+    plPlayerController
+      // 断流恢复:开流持续失败时回源重拉新 playurl 续播
+      ..onRefetchUrl = refetchAndResume
+      // 自动画质:反复卡顿时降一档
+      ..onAutoStepDown = autoQaStepDown;
+
     await plPlayerController.setDataSource(
       isFileSource
           ? FileSource.fromEntry(entry)
@@ -859,7 +867,13 @@ class VideoDetailController extends GetxController
       aid: aid,
       bvid: bvid,
       cid: cid.value,
-      autoplay: autoplay ?? _autoPlay.value,
+      // 恢复时保持当时的播放/暂停:从别的页面返回时本页可能是暂停的,
+      // 取新地址期间用户也可能点了播放
+      autoplay:
+          autoplay ??
+          (_isRecovering
+              ? plPlayerController.playerStatus.isPlaying
+              : _autoPlay.value),
       epid: isUgc ? null : epId,
       seasonId: isUgc ? null : seasonId,
       pgcType: isUgc ? null : pgcType,

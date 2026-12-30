@@ -224,7 +224,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ?..addStatusLister(playerListener)
         ..addPositionListener(positionListener);
     }
-    return plPlayerController?.play();
+    return plPlayerController?.play(
+      // 播完后在锁屏或耳机上按播放就是重播。mpv 会自己跳回开头,原生后端不会
+      repeat: plPlayerController?.androidHdrBackend?.state.completed ?? false,
+    );
   }
 
   // 播放器状态监听

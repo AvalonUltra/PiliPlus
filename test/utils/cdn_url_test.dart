@@ -14,6 +14,7 @@ void main() {
   setUp(() {
     VideoUtils.cdnService = CDNService.akamai;
     VideoUtils.disableAudioCDN = false;
+    VideoUtils.avoidAkamai = false;
   });
 
   test('Akamai selects its signed backup without changing any bytes', () {
@@ -67,6 +68,21 @@ void main() {
       VideoUtils.getCdnUrl([cosov, akamai], defaultCDNService: CDNService.ali),
       Uri.parse(cosov).replace(host: CDNService.ali.host).toString(),
     );
+  });
+
+  test('after mpv failed on Akamai it is only used as the last resort', () {
+    VideoUtils.avoidAkamai = true;
+    String select(List<String> urls, {bool isAudio = false}) =>
+        VideoUtils.getCdnUrl(
+          urls,
+          defaultCDNService: CDNService.backupUrl,
+          isAudio: isAudio,
+        );
+    expect(select([akamai, cosov]), cosov);
+    expect(select([akamai, cosov], isAudio: true), cosov);
+    expect(select([akamai]), akamai);
+    // An explicit choice of Akamai still wins.
+    expect(VideoUtils.getCdnUrl([cosov, akamai]), akamai);
   });
 
   test('Akamai hostname must match exactly', () {

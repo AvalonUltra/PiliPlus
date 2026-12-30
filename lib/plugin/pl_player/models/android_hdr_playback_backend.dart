@@ -85,11 +85,22 @@ class AndroidHdrPlaybackBackend extends PlaybackBackend {
   @override
   Future<void> pause() => _invoke('pause');
 
+  /// 拖动就不再是“播完”状态,与 media_kit 一致。原生端只有重新播放时才发
+  /// playing 事件,不在这里清掉的话,播完后往回拖再点播放会从头开始。
+  /// 进度同时记成目标位置:目标处没缓冲好时,原生端要等加载完才回报新进度,
+  /// 这期间旧进度还停在结尾,同样会被当成播完
   @override
-  Future<void> seek(Duration position) => _invoke(
-    'seekTo',
-    {'positionMs': position.inMilliseconds},
-  );
+  Future<void> seek(Duration position) {
+    _state = PlaybackStateSnapshot(
+      playing: _state.playing,
+      position: position,
+      duration: _state.duration,
+      width: _state.width,
+      height: _state.height,
+      rate: _state.rate,
+    );
+    return _invoke('seekTo', {'positionMs': position.inMilliseconds});
+  }
 
   @override
   Future<void> setPlaybackSpeed(double speed) async {
@@ -271,7 +282,10 @@ class AndroidHdrPlaybackBackend extends PlaybackBackend {
         final buffered = _duration(event['bufferedMs']);
         _state = PlaybackStateSnapshot(
           playing: _state.playing,
-          completed: _state.completed,
+          // 松手拖动时恰好播完,completed 会晚于 seek 送达;以拖动后的位置为准
+          completed:
+              _state.completed &&
+              _state.duration - position < const Duration(seconds: 1),
           position: position,
           duration: duration == Duration.zero ? _state.duration : duration,
           width: _state.width,

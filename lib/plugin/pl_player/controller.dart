@@ -13,6 +13,7 @@ import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/common/audio_normalization.dart';
 import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
+import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/user/danmaku_rule.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
@@ -55,6 +56,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:easy_debounce/easy_throttle.dart';
@@ -104,6 +106,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _androidHdrBackend?.state.position.inMilliseconds ??
       videoPlayerController?.state.position.inMilliseconds ??
       0;
+
+  /// 最近一次开流或跳转的目标位置
+  Duration? _targetPosition;
+
+  /// 重新加载时该从哪里续播。刚开流还没出画面、或者开流失败时,
+  /// 播放器报的进度是 0,以目标位置为准
+  Duration get resumePosition {
+    final position = positionInMilliseconds;
+    return position > 0
+        ? Duration(milliseconds: position)
+        : _targetPosition ?? Duration.zero;
+  }
 
   final RxInt buffered = RxInt(0);
 
@@ -810,6 +824,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       this.height = height;
       this.dataSource = dataSource;
       _androidHdrAudioDisabled = false;
+      _autoStallTs.clear();
       _autoPlay = autoplay;
       // 初始化数据加载状态
       dataStatus.value = DataStatus.loading;
@@ -1025,6 +1040,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     isBuffering.value = false;
     buffered.value = 0;
     _heartDuration = 0;
+    _targetPosition = seekTo;
     position.value = seekTo?.inSeconds ?? 0;
     danmakuController?.clear();
 
@@ -1150,6 +1166,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   ) async {
     isBuffering.value = false;
     _heartDuration = 0;
+    _targetPosition = seekTo;
     danmakuController?.clear();
 
     var player = _videoPlayerController;
@@ -1219,6 +1236,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _autoStallTs.clear();
       onAutoStepDown?.call();
     }
+  }
+
+  /// 最近几次重拉地址的时间
+  final List<int> _refetchTs = [];
+
+  /// 一直打不开时一分钟内最多重拉 3 次
+  bool _canRefetch() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _refetchTs.removeWhere((t) => now - t > 60000);
+    if (_refetchTs.length >= 3) return false;
+    _refetchTs.add(now);
+    return true;
   }
 
   Future<void>? refreshPlayer() {
@@ -1388,8 +1417,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _stopWakeLockTimer();
           _updatePlaybackState();
         }
-        // 自动画质:反复缓冲说明当前档超出网速,累计触发降档(排除拖动引起的缓冲)
-        if (buffering && isAutoVideoQa && !isLive && !isSeeking.value) {
+        // 自动画质:反复缓冲说明当前档超出网速,累计触发降档。
+        // 拖动引起的、每次开流都会有的首次缓冲(此时还没有进度)不算
+        if (buffering &&
+            isAutoVideoQa &&
+            !isLive &&
+            !isSeeking.value &&
+            player.state.position > Duration.zero) {
           _recordAutoStall();
         }
       }),
@@ -1422,8 +1456,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             //tcp: ffurl_read returned 0xdfb9b0bb
             //tcp: ffurl_read returned 0xffffff99
             event.startsWith('tcp: ffurl_read returned ')) {
+          if (event.contains(CDNService.akamai.host!)) {
+            VideoUtils.avoidAkamai = true;
+          }
+          // 按地址分开节流:刚打开的别的视频、刚换来的新地址也可能打不开,
+          // 不能被上一个地址的错误挡掉
+          final source = dataSource;
           EasyThrottle.throttle(
-            'controllerStream.error.listen',
+            'controllerStream.error.listen${identityHashCode(source)}',
             const Duration(milliseconds: 10000),
             () => Timer(const Duration(milliseconds: 3000), () {
               // if (kDebugMode) {
@@ -1432,14 +1472,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               // if (kDebugMode) {
               //   debugPrint("_buffered.value: ${_buffered.value}");
               // }
-              if (isBuffering.value && buffered.value == 0) {
+              // 这几秒里已经换了视频或地址
+              if (!identical(source, dataSource)) return;
+              // buffered 在续播时会先填成起播位置,不能用来判断有没有加载到数据
+              if (isBuffering.value && player.state.buffer.inSeconds == 0) {
+                // 优先回源重拉新地址:旧地址可能已过期(deadline)或被
+                // PCDN 节点丢弃,原地重开必然再次失败。无回调时退回原地重开。
+                final refetch = onRefetchUrl;
+                if (refetch != null && !_canRefetch()) return;
                 SmartDialog.showToast(
                   '视频链接打开失败，重试中',
                   displayTime: const Duration(milliseconds: 500),
                 );
-                // 优先回源重拉新地址:旧地址可能已过期(deadline)或被
-                // PCDN 节点丢弃,原地重开必然再次失败。无回调时退回原地重开。
-                final refetch = onRefetchUrl;
                 if (refetch != null) {
                   refetch();
                 } else {
@@ -1508,7 +1552,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           element(status);
         }
         if (status == PlayerStatus.completed) {
-          makeHeartBeat(position.value, type: HeartBeatType.completed);
+          // 单曲循环时上面的回调已经跳回开头,不能再按当前进度判断是否看完
+          makeHeartBeat(-1, type: HeartBeatType.completed);
         } else if (position.value != 0) {
           makeHeartBeat(position.value, type: HeartBeatType.status);
         }
@@ -1662,6 +1707,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (_playerCount == 0) return;
 
     _heartDuration = position.inSeconds;
+    _targetPosition = position;
 
     danmakuController?.clear();
     try {

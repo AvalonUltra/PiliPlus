@@ -373,9 +373,9 @@ final class HdrPlayerSession: NSObject {
                 engine.player.seek(to: engine.itemTime(target), toleranceBefore: .zero, toleranceAfter: .zero) {
                     [weak self] finished in
                     self?.onMain {
-                        guard let self, !self.disposed else { return }
+                        guard let self, !self.disposed, finished else { return }
                         self.sendTimeline()
-                        if finished { self.updateFastRate() }
+                        self.updateFastRate()
                     }
                 }
                 return
@@ -400,11 +400,12 @@ final class HdrPlayerSession: NSObject {
         player.seek(to: CMTime(seconds: target, preferredTimescale: 90000), toleranceBefore: .zero, toleranceAfter: .zero) {
             [weak self] finished in
             self?.onMain {
-                guard let self, !self.disposed else { return }
+                // A superseded seek neither reports a position (the playhead has
+                // not moved yet, Dart already knows the newer target), raises
+                // main (its frame is stale) nor consumes the pending resume.
+                guard let self, !self.disposed, finished else { return }
                 self.sendTimeline()
-                // A superseded seek neither raises main (its frame is stale)
-                // nor consumes the pending resume.
-                guard finished, self.active === self.main else { return }
+                guard self.active === self.main else { return }
                 self.raiseMainIfPending()
                 let shouldResume = resume || self.resumeMainAfterSeek
                 self.resumeMainAfterSeek = false

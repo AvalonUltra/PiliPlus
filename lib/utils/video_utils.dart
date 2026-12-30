@@ -9,6 +9,7 @@ import 'package:PiliPlus/models/video/play/url.dart'
 import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:collection/collection.dart' show IterableExtension;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
@@ -21,6 +22,11 @@ abstract final class VideoUtils {
   static CDNService cdnService = Pref.defaultCDNService;
   static String? liveCdnUrl = Pref.liveCdnUrl;
   static bool disableAudioCDN = Pref.disableAudioCDN;
+
+  /// Akamai 只接受写明终点的 Range 请求,而 mpv 请求的是“从某处到结尾”,一律
+  /// 403(AVPlayer 按分片请求,不受影响)。mpv 失败过一次就置为 true,之后有别的
+  /// 地址就不用它。服务器给出的顺序是随机的,只靠重新获取地址避不开。
+  static bool avoidAkamai = false;
 
   static const _proxyTf = 'proxy-tf-all-ws.bilivideo.com';
 
@@ -52,6 +58,12 @@ abstract final class VideoUtils {
         (url) => Uri.tryParse(url)?.host == CDNService.akamai.host,
         orElse: () => urls.first,
       );
+    }
+
+    if (avoidAkamai) {
+      bool isAkamai(String url) =>
+          Uri.tryParse(url)?.host == CDNService.akamai.host;
+      urls = [...urls.whereNot(isAkamai), ...urls.where(isAkamai)];
     }
 
     String? mcdnTf;
