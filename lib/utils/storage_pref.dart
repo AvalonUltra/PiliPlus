@@ -410,6 +410,9 @@ abstract final class Pref {
     defaultValue: horizontalScreen,
   );
 
+  static bool get showReplyFloor =>
+      _setting.get(SettingBoxKey.showReplyFloor, defaultValue: true);
+
   static int? get replyLengthLimit {
     int length = _setting.get(SettingBoxKey.replyLengthLimit, defaultValue: 6);
     if (length <= 0) {

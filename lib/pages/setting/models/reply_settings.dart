@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/grpc/reply.dart';
 import 'package:PiliPlus/models/common/reply/reply_sort_type.dart';
+import 'package:PiliPlus/pages/common/reply/reply_floor.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
@@ -38,6 +39,14 @@ List<SettingsModel> get replySettings => [
       style: theme.textTheme.titleSmall,
     ),
     onTap: _showReplyLengthDialog,
+  ),
+  SwitchModel(
+    title: '显示评论楼层',
+    subtitle: '在评论时间后面显示楼层号，每条评论会多一次很小的请求',
+    leading: const Icon(Icons.tag),
+    setKey: SettingBoxKey.showReplyFloor,
+    defaultVal: true,
+    onChanged: (value) => ReplyFloorBuilder.enabled = value,
   ),
   const SwitchModel(
     title: '记录评论',

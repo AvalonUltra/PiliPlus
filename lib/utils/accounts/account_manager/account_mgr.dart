@@ -171,6 +171,8 @@ class AccountManager extends Interceptor {
       // 高能进度条数据,B 站该接口现已恒返回 404。属可选装饰功能,
       // 取不到时只是不画热力曲线,不该用 toast 打扰用户
       'pbp/data',
+      // 评论楼层号,同样是取不到就不显示
+      Api.replyDetail,
     ];
     String url = err.requestOptions.uri.toString();
     if (kDebugMode) debugPrint('🌹🌹ApiInterceptor: $url\n$err');
