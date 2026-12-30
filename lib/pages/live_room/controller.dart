@@ -118,11 +118,18 @@ class LiveRoomController extends GetxController
     }
   }
 
+  /// 已离开直播间,或者打开了别的视频、直播间。播放器是共用的,这时晚到的结果
+  /// 不能再用,否则会顶掉正在播的视频(同视频页的 initPlayerIfNeeded)
+  bool get _isInactive {
+    final owner = PlPlayerController.playOwner?.tag;
+    return isClosed || (owner != null && owner != heroTag);
+  }
+
   Future<void>? playerInit({
     bool autoplay = true,
     bool autoFullScreenFlag = false,
   }) {
-    if (videoUrl == null) {
+    if (videoUrl == null || _isInactive) {
       return null;
     }
     return plPlayerController.setDataSource(
@@ -145,6 +152,7 @@ class LiveRoomController extends GetxController
       qn: currentQn.value!.code,
       onlyAudio: plPlayerController.onlyPlayAudio.value,
     );
+    if (isClosed) return;
     if (res case Success(:final response)) {
       if (response.liveStatus != 1) {
         _showDialog('当前直播间未开播');
@@ -245,6 +253,7 @@ class LiveRoomController extends GetxController
 
   Future<void> queryLiveInfoH5() async {
     final res = await LiveHttp.liveRoomInfoH5(roomId: roomId);
+    if (isClosed) return;
     if (res case Success(:final response)) {
       roomInfoH5.value = response;
       title.value = response.roomInfo?.title ?? '';
@@ -256,6 +265,8 @@ class LiveRoomController extends GetxController
   }
 
   void _showDialog(String title) {
+    // 弹在别的页面上的话,「退出」会把那个页面关掉
+    if (_isInactive) return;
     showDialog(
       context: Get.context!,
       builder: (_) => AlertDialog(

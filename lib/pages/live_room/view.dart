@@ -154,6 +154,9 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   }
 
   Future<void> _onPopNext() async {
+    // 上面的视频页或别的直播间关闭时会清空归属。那时播放器即使还显示在播放,也可能是
+    // 别的房间的流,或者马上就会停下(关闭时的暂停是异步的),都要重新初始化
+    final stillOwner = PlPlayerController.playOwner == _playOwner;
     if (!plPlayerController.isLive) {
       plPlayerController.isLive = true;
       liveController.isLoaded.refresh();
@@ -161,7 +164,8 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     plPlayerController.danmakuController = liveController.danmakuController;
     _setPlayCallBack();
     liveController.startService(startDM: false);
-    if (plPlayerController.playerStatus.isPlaying &&
+    if (stillOwner &&
+        plPlayerController.playerStatus.isPlaying &&
         plPlayerController.cid == null) {
       liveController
         ..danmakuController?.resume()
@@ -209,7 +213,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     }
-    PlPlayerController.setPlayCallBack(null);
+    // 返回时下面的页面先在 didPopNext 里登记了自己的回调,转场结束才轮到这里,
+    // 只能清自己的。否则返回的视频页锁屏播放失灵,换画质、换集后也不会自动播放
+    if (PlPlayerController.playOwner == _playOwner) {
+      PlPlayerController.setPlayCallBack(null);
+    }
     plPlayerController
       ..removeStatusLister(playerListener)
       ..dispose();

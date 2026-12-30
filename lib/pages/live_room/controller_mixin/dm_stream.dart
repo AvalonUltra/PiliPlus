@@ -44,6 +44,8 @@ mixin _LiveDMStreamMixin
       return;
     }
     LiveHttp.liveRoomGetDanmakuToken(roomId: roomId).then((res) {
+      // 已离开直播间,再连上就没有机会断开了
+      if (isClosed) return;
       if (res case Success(:final response)) {
         initDm(dmInfo = response);
       }
