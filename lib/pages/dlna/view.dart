@@ -5,8 +5,10 @@ import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
+import 'package:PiliPlus/pages/dlna/unicast_searcher.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/permission_handler.dart';
+import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:dlna_dart/dlna.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +21,10 @@ class DLNAPage extends StatefulWidget {
 }
 
 class _DLNAPageState extends State<DLNAPage> {
-  final _searcher = DLNAManager();
+  // iOS 不允许自签安装的应用发组播
+  final DLNAManager _searcher = Platform.isIOS
+      ? UnicastSearcher()
+      : DLNAManager();
   final Map<String, DLNADevice> _deviceList = {};
   late final _url = Get.parameters['url']!;
   late final _title = Get.parameters['title'];
@@ -55,7 +60,8 @@ class _DLNAPageState extends State<DLNAPage> {
         _permissionStatus = status;
         if (!status.isGranted) return;
       }
-      final deviceManager = await _searcher.start();
+      // macOS:1900 端口可能正被别的投屏软件使用,要共用
+      final deviceManager = await _searcher.start(reusePort: Platform.isMacOS);
       if (!mounted) return;
       _timer = Timer(const Duration(seconds: 20), _searcher.stop);
       await for (final deviceList in deviceManager.devices.stream) {
@@ -64,6 +70,8 @@ class _DLNAPageState extends State<DLNAPage> {
           setState(() {});
         }
       }
+    } on SearchUnavailable catch (e) {
+      _searchError = e.message;
     } catch (_) {
       _searchError = '搜索设备失败，请检查网络后重试';
     } finally {
@@ -125,7 +133,11 @@ class _DLNAPageState extends State<DLNAPage> {
         );
       }
       return HttpError(
-        errMsg: _searchError ?? '没有设备',
+        errMsg:
+            _searchError ??
+            (PlatformUtils.isDarwin
+                ? '没有找到设备。请确认和电视在同一网络，并在系统设置的“本地网络”中允许 PiliPlus'
+                : '没有设备'),
         onReload: _onSearch,
       );
     }
