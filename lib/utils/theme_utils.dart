@@ -55,9 +55,16 @@ abstract final class ThemeUtils {
   /// 必须来自同一个字体,否则整簇变成豆腐块。
   /// - PingFang SC:中日文先走系统字体,BabelStone Han 只兜底;
   /// - Arial:含全部组合附加符号及定位,拉丁字母上的“故障文字”在此解析;
+  /// - Apple Color Emoji:必须排在 BabelStone Han 前面。后者自带一百多个黑白的
+  ///   表情字形(👉❤⏰🆕 等)和键帽符号,排在前面会顶替彩色表情;
   /// - BabelStone Han:生僻字,以及汉字 + 组合附加符号(打包的字体已补齐
   ///   附加符号,见 third_party/babelstone_marks)。
-  static const appleFontFallback = ['PingFang SC', 'Arial', 'BabelStone Han'];
+  static const appleFontFallback = [
+    'PingFang SC',
+    'Arial',
+    'Apple Color Emoji',
+    'BabelStone Han',
+  ];
 
   static ThemeData getThemeData({
     required ColorScheme colorScheme,
