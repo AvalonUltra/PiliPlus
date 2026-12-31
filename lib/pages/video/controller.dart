@@ -396,7 +396,7 @@ class VideoDetailController extends GetxController
   }
 
   /// 断流恢复:保存当前进度,回源重新拉取 playurl(重新选 CDN)后从原位续播。
-  /// 非自动画质时锁定当前清晰度,避免回源后画质漂移。
+  /// 非自动画质时仍取当前清晰度(见 [_queryVideoUrl]),避免回源后画质漂移。
   bool _isRecovering = false;
   Future<void> refetchAndResume() async {
     // isQuerying:已经在取新地址了
@@ -407,10 +407,6 @@ class VideoDetailController extends GetxController
       if (pos > Duration.zero) {
         playedTime = pos;
         defaultST = pos;
-      }
-      if (!plPlayerController.isAutoVideoQa) {
-        final cur = currentVideoQa.value?.code;
-        if (cur != null) plPlayerController.cacheVideoQa = cur;
       }
       await queryVideoUrl(fromReset: true);
     } finally {
@@ -1132,7 +1128,11 @@ class VideoDetailController extends GetxController
         );
         return;
       }
-      final cacheVideoQa = plPlayerController.cacheVideoQa!;
+      // 断流恢复时取当前清晰度。不能为此改写 cacheVideoQa:它是所有视频页共用的
+      // 偏好,改了之后别的视频也会被限制在这一档
+      final cacheVideoQa =
+          (_isRecovering ? currentVideoQa.value?.code : null) ??
+          plPlayerController.cacheVideoQa!;
       // “自动”画质:按实测网速选一档,再交给上游的选档逻辑落到可用档位/编码
       final int wantedQa = plPlayerController.isAutoVideoQa
           ? await _resolveAutoQa(video)

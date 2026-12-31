@@ -33,6 +33,7 @@ import 'package:PiliPlus/plugin/pl_player/models/playback_backend.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/stall_counter.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/screenshot_layout.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -537,8 +538,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 自动画质卡顿降档:反复缓冲时降低一档并重载(由视频页注入)。
   Future<void> Function()? onAutoStepDown;
 
-  /// 自动画质卡顿计数窗口
-  final List<int> _autoStallTs = [];
+  /// 自动画质的卡顿计数
+  final _stallCounter = StallCounter();
   bool enableHeart = true;
   late final String? hwdec = Pref.enableHA ? Pref.hardwareDecoding : null;
 
@@ -824,7 +825,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       this.height = height;
       this.dataSource = dataSource;
       _androidHdrAudioDisabled = false;
-      _autoStallTs.clear();
+      _stallCounter.reset();
       _autoPlay = autoplay;
       // 初始化数据加载状态
       dataStatus.value = DataStatus.loading;
@@ -1226,18 +1227,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     );
   }
 
-  /// 自动画质卡顿累计:45s 窗口内缓冲 ≥3 次则触发降档
-  void _recordAutoStall() {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    _autoStallTs
-      ..add(now)
-      ..removeWhere((t) => now - t > 45000);
-    if (_autoStallTs.length >= 3) {
-      _autoStallTs.clear();
-      onAutoStepDown?.call();
-    }
-  }
-
   /// 最近几次重拉地址的时间
   final List<int> _refetchTs = [];
 
@@ -1417,14 +1406,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _stopWakeLockTimer();
           _updatePlaybackState();
         }
-        // 自动画质:反复缓冲说明当前档超出网速,累计触发降档。
-        // 拖动引起的、每次开流都会有的首次缓冲(此时还没有进度)不算
+        // 自动画质:反复缓冲说明当前档超出网速,累计触发降档
         if (buffering &&
             isAutoVideoQa &&
             !isLive &&
             !isSeeking.value &&
-            player.state.position > Duration.zero) {
-          _recordAutoStall();
+            dataSource is NetworkSource &&
+            _stallCounter.onBuffering(
+              position: player.state.position,
+              duration: player.state.duration,
+            )) {
+          onAutoStepDown?.call();
         }
       }),
       if (kDebugMode)
@@ -1708,6 +1700,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     _heartDuration = position.inSeconds;
     _targetPosition = position;
+    _stallCounter.onSeek();
 
     danmakuController?.clear();
     try {
